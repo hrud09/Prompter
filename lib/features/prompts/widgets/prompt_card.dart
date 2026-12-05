@@ -21,7 +21,7 @@ class PromptCard extends StatelessWidget {
     this.onCopy,
   });
 
-  static const double _previewBoxSize = 88;
+  static const double _previewHeight = 136;
 
   final Prompt prompt;
   final VoidCallback onOpen;
@@ -36,6 +36,7 @@ class PromptCard extends StatelessWidget {
     final List<String> referenceImages =
         prompt.previewVersion?.referenceImages ?? const <String>[];
     final List<String> outputImages = prompt.previewVersion?.outputImages ?? const <String>[];
+    final String promptText = (prompt.previewVersion?.promptText ?? '').trim();
 
     return BouncingWrapper(
       onTap: onOpen,
@@ -46,68 +47,46 @@ class PromptCard extends StatelessWidget {
           color: theme.colorScheme.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.8),
-            width: 1.2,
+            color: theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.75),
+            width: 1,
           ),
           boxShadow: AppColors.cardShadow(isDark: isDark),
         ),
         clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 16, AppSpacing.sm, 16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
                   Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        prompt.title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                    child: Text(
+                      prompt.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.25,
+                        height: 1.25,
                       ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  IconButton(
+                  const SizedBox(width: AppSpacing.sm),
+                  _HeaderActionButton(
                     tooltip: 'Copy prompt',
-                    visualDensity: VisualDensity.compact,
-                    icon: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.copy_rounded,
-                        color: theme.colorScheme.onSurfaceVariant,
-                        size: 18,
-                      ),
-                    ),
+                    icon: Icons.copy_rounded,
                     onPressed: () => _handleCopy(context),
                   ),
+                  const SizedBox(width: 6),
                   PopupMenuButton<PromptCardAction>(
                     tooltip: 'Prompt options',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.field),
-                    ),
-                    icon: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.more_horiz_rounded,
-                        color: theme.colorScheme.onSurfaceVariant,
-                        size: 18,
-                      ),
                     ),
                     onSelected: (PromptCardAction action) {
                       switch (action) {
@@ -145,19 +124,44 @@ class PromptCard extends StatelessWidget {
                         ),
                       ),
                     ],
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.more_horiz_rounded,
+                        color: theme.colorScheme.onSurfaceVariant,
+                        size: 18,
+                      ),
+                    ),
                   ),
                 ],
               ),
+              if (promptText.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 6),
+                Text(
+                  promptText,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
               if (referenceImages.isNotEmpty || outputImages.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Expanded(
                       child: _ImagePreviewGroup(
                         label: 'Reference',
                         images: referenceImages,
-                        size: _previewBoxSize,
+                        height: _previewHeight,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -165,80 +169,70 @@ class PromptCard extends StatelessWidget {
                       child: _ImagePreviewGroup(
                         label: 'Output',
                         images: outputImages,
-                        size: _previewBoxSize,
+                        height: _previewHeight,
                       ),
                     ),
                   ],
                 ),
               ],
-              if (prompt.groups.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    for (final PromptGroup group in prompt.groups.take(2))
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppColors.royalIndigo.withValues(alpha: isDark ? 0.2 : 0.08),
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                        ),
-                        child: Text(
-                          group.name,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: isDark ? AppColors.royalIndigoLight : AppColors.royalIndigo,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
-                  if (prompt.versionCount > 1)
-                    Container(
-                      margin: const EdgeInsets.only(right: AppSpacing.sm),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.royalIndigo.withValues(alpha: isDark ? 0.25 : 0.1),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                      ),
-                      child: Text(
-                        '${prompt.versionCount} versions',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: isDark ? AppColors.royalIndigoLight : AppColors.royalIndigo,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                    child: Text(
-                      DateFormatter.compact(prompt.updatedAt),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        for (final PromptGroup group in prompt.groups.take(2))
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.royalIndigo.withValues(alpha: isDark ? 0.22 : 0.09),
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                              border: Border.all(
+                                color: AppColors.royalIndigo.withValues(alpha: isDark ? 0.35 : 0.15),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Text(
+                              group.name,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: isDark ? AppColors.royalIndigoLight : AppColors.royalIndigo,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        if (prompt.versionCount > 1)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.7),
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                            ),
+                            child: Text(
+                              'v${prompt.versionCount}',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.xs),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    DateFormatter.compact(prompt.updatedAt),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -262,105 +256,130 @@ class PromptCard extends StatelessWidget {
 
 }
 
+class _HeaderActionButton extends StatelessWidget {
+  const _HeaderActionButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: 32,
+            height: 32,
+            child: Icon(
+              icon,
+              color: theme.colorScheme.onSurfaceVariant,
+              size: 16,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ImagePreviewGroup extends StatelessWidget {
   const _ImagePreviewGroup({
     required this.label,
     required this.images,
-    required this.size,
+    required this.height,
   });
 
   final String label;
   final List<String> images;
-  final double size;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final bool isDark = theme.brightness == Brightness.dark;
 
-    if (images.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-              fontSize: 11,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: theme.colorScheme.outlineVariant, width: 1),
-            ),
-            child: Icon(
-              Icons.image_not_supported_outlined,
-              size: 20,
-              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-            ),
-          ),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w700,
-            fontSize: 11,
-          ),
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.5 : 0.7),
+          width: 1,
         ),
-        const SizedBox(height: 6),
-        Stack(
-          children: <Widget>[
-            Container(
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: theme.colorScheme.outlineVariant, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          if (images.isEmpty)
+            Center(
+              child: Icon(
+                Icons.image_not_supported_outlined,
+                size: 22,
+                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
               ),
-              clipBehavior: Clip.antiAlias,
-              child: LocalImageView(
-                fileName: images.first,
-                width: size,
-                height: size,
-                decodeWidth: size,
+            )
+          else
+            LocalImageView(
+              fileName: images.first,
+              width: double.infinity,
+              height: height,
+              decodeWidth: 400,
+            ),
+          Positioned(
+            left: 6,
+            top: 6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.58),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              child: Text(
+                label.toUpperCase(),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 9.5,
+                  letterSpacing: 0.5,
+                ),
               ),
             ),
-            if (images.length > 1)
-              Positioned(
-                right: 4,
-                bottom: 4,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: isDark ? 0.6 : 0.55),
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                  child: Text(
-                    '+${images.length - 1}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 10,
-                    ),
+          ),
+          if (images.length > 1)
+            Positioned(
+              right: 6,
+              bottom: 6,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  '+${images.length - 1}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 10,
                   ),
                 ),
               ),
-          ],
-        ),
-      ],
+            ),
+        ],
+      ),
     );
   }
 }
