@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_info.dart';
+import '../../../app/routes/app_router.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../data/repositories/prompt_repository.dart';
 import '../../../shared/services/prompt_export_service.dart';
@@ -192,6 +193,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SectionLabel('Data'),
             _SettingsGroup(
               children: <Widget>[
+                ListTile(
+                  leading: const Icon(Icons.file_upload_outlined),
+                  title: const Text('Import Prompts'),
+                  subtitle: const Text(
+                    'Auto-sort from .docx, .pdf, .doc, .md, or .txt',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Haptics.selection();
+                    AppRouter.importPromptsFromFile(context);
+                  },
+                ),
                 ListTile(
                   leading: const Icon(Icons.description_outlined),
                   title: const Text('Export Prompts (.docx)'),

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../features/image_viewer/screens/image_viewer_screen.dart';
 import '../../features/prompt_editor/screens/prompt_editor_screen.dart';
 import '../../features/prompts/screens/group_prompts_screen.dart';
+import '../../features/prompts/screens/import_prompts_screen.dart';
 import '../../features/prompts/screens/prompt_details_screen.dart';
 import '../../models/prompt.dart';
 import '../../models/prompt_group.dart';
+import '../../shared/services/import/imported_prompt_draft.dart';
+import '../../shared/services/prompt_import_service.dart';
 import '../../shared/widgets/app_snack_bar.dart';
 import '../theme/app_theme.dart';
 
@@ -45,6 +49,63 @@ class AppRouter {
         builder: (BuildContext context) => GroupPromptsScreen(group: group),
       ),
     );
+  }
+
+  static Future<void> importPromptsFromFile(BuildContext context) async {
+    final PromptImportService importService =
+        context.read<PromptImportService>();
+    final SortedImportPlan? plan;
+    try {
+      plan = await importService.pickAndAnalyzeFile();
+    } on PromptImportException catch (error) {
+      if (context.mounted) {
+        showAppSnackBar(context, error.message, isError: true);
+      }
+      return;
+    } on Object {
+      if (context.mounted) {
+        showAppSnackBar(
+          context,
+          'Could not read the selected file.',
+          isError: true,
+        );
+      }
+      return;
+    }
+
+    if (plan == null || !context.mounted) {
+      return;
+    }
+
+    final PromptImportCommitResult? result = await Navigator.of(context)
+        .push<PromptImportCommitResult>(
+          MaterialPageRoute<PromptImportCommitResult>(
+            builder: (BuildContext context) => ImportPromptsScreen(plan: plan!),
+          ),
+        );
+
+    if (result != null && result.totalApplied > 0 && context.mounted) {
+      final List<String> parts = <String>[];
+      if (result.importedCount > 0) {
+        parts.add(
+          result.importedCount == 1
+              ? '1 prompt imported'
+              : '${result.importedCount} prompts imported',
+        );
+      }
+      if (result.addedVersionsCount > 0) {
+        parts.add(
+          result.addedVersionsCount == 1
+              ? '1 version added'
+              : '${result.addedVersionsCount} versions added',
+        );
+      }
+      showAppSnackBar(
+        context,
+        parts.join(', '),
+        icon: Icons.file_download_done_rounded,
+      );
+    }
   }
 
   /// Opens the full-screen viewer over the current page with a fade, so

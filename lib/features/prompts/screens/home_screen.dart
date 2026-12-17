@@ -119,6 +119,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           style: Theme.of(context).textTheme.headlineSmall,
                         ),
                         actions: <Widget>[
+                          IconButton(
+                            tooltip: 'Import prompts from file',
+                            icon: const Icon(Icons.file_upload_outlined),
+                            onPressed: () {
+                              Haptics.selection();
+                              AppRouter.importPromptsFromFile(context);
+                            },
+                          ),
                           _SortButton(controller: controller),
                           _ViewModeButton(controller: controller),
                           SizedBox(width: hPad - AppSpacing.sm),
