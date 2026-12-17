@@ -13,6 +13,7 @@ import 'features/prompts/controllers/prompts_controller.dart';
 import 'features/settings/controllers/theme_controller.dart';
 import 'shared/services/image_picker_service.dart';
 import 'shared/services/image_storage_service.dart';
+import 'shared/services/prompt_export_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +36,11 @@ Future<void> main() async {
     imageStorage: imageStorage,
   );
   final PromptGroupRepository groupRepository = PromptGroupRepository(database: database);
+  final PromptExportService exportService = PromptExportService(
+    promptRepository: repository,
+    versionRepository: versionRepository,
+    imageStorage: imageStorage,
+  );
 
   runApp(
     MultiProvider(
@@ -46,6 +52,7 @@ Future<void> main() async {
         Provider<PromptRepository>.value(value: repository),
         Provider<PromptVersionRepository>.value(value: versionRepository),
         Provider<PromptGroupRepository>.value(value: groupRepository),
+        Provider<PromptExportService>.value(value: exportService),
         ChangeNotifierProvider<ThemeController>(
           create: (BuildContext context) => ThemeController(preferences),
         ),

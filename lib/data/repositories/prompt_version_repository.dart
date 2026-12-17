@@ -38,6 +38,24 @@ class PromptVersionRepository {
     );
   }
 
+  Future<Map<String, List<PromptVersion>>> fetchAllGroupedByPromptId() {
+    return _guard<Map<String, List<PromptVersion>>>(
+      (Database db) async {
+        final List<Map<String, Object?>> rows = await db.query(
+          AppDatabase.promptVersionsTable,
+          orderBy: '${PromptVersionFields.promptId}, ${PromptVersionFields.orderIndex}',
+        );
+        final Map<String, List<PromptVersion>> grouped = <String, List<PromptVersion>>{};
+        for (final Map<String, Object?> row in rows) {
+          final PromptVersion version = PromptVersion.fromMap(row);
+          grouped.putIfAbsent(version.promptId, () => <PromptVersion>[]).add(version);
+        }
+        return grouped;
+      },
+      'Could not load prompt versions.',
+    );
+  }
+
   Future<void> save(PromptVersion version) {
     return _guard<void>(
       (Database db) async {

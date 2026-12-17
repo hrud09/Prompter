@@ -12,8 +12,10 @@ import 'package:prompt_library/features/settings/controllers/theme_controller.da
 import 'package:prompt_library/models/prompt.dart';
 import 'package:prompt_library/models/prompt_group.dart';
 import 'package:prompt_library/models/prompt_version.dart';
+import 'package:prompt_library/shared/services/device_file_saver.dart';
 import 'package:prompt_library/shared/services/image_picker_service.dart';
 import 'package:prompt_library/shared/services/image_storage_service.dart';
+import 'package:prompt_library/shared/services/prompt_export_service.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,6 +35,18 @@ class InMemoryPromptVersionRepository extends PromptVersionRepository {
 
   @override
   Future<List<PromptVersion>> fetchForPrompt(String promptId) async => versionsFor(promptId);
+
+  @override
+  Future<Map<String, List<PromptVersion>>> fetchAllGroupedByPromptId() async {
+    final Map<String, List<PromptVersion>> grouped = <String, List<PromptVersion>>{};
+    for (final PromptVersion version in versions.values) {
+      grouped.putIfAbsent(version.promptId, () => <PromptVersion>[]).add(version);
+    }
+    for (final List<PromptVersion> list in grouped.values) {
+      list.sort((PromptVersion a, PromptVersion b) => a.orderIndex.compareTo(b.orderIndex));
+    }
+    return grouped;
+  }
 
   @override
   Future<void> save(PromptVersion version) async {
@@ -162,24 +176,47 @@ class InMemoryPromptRepository extends PromptRepository {
   }
 }
 
+class FakeDeviceFileSaver implements DeviceFileSaver {
+  String? lastFileName;
+  Uint8List? lastBytes;
+  String? nextResult = '/mock/exports/prompts.docx';
+
+  @override
+  Future<String?> saveDocx({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    lastFileName = fileName;
+    lastBytes = bytes;
+    return nextResult;
+  }
+}
+
 Future<Widget> buildTestApp(
   InMemoryPromptRepository repository,
   InMemoryPromptVersionRepository versionRepository,
-  InMemoryPromptGroupRepository groupRepository,
-) async {
+  InMemoryPromptGroupRepository groupRepository, {
+  FakeDeviceFileSaver? fileSaver,
+}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   final SharedPreferences preferences = await SharedPreferences.getInstance();
+  final ImageStorageService imageStorage = ImageStorageService();
+  final PromptExportService exportService = PromptExportService(
+    promptRepository: repository,
+    versionRepository: versionRepository,
+    imageStorage: imageStorage,
+    fileSaver: fileSaver ?? FakeDeviceFileSaver(),
+  );
   return MultiProvider(
     providers: <SingleChildWidget>[
-      Provider<ImageStorageService>(
-        create: (BuildContext context) => ImageStorageService(),
-      ),
+      Provider<ImageStorageService>.value(value: imageStorage),
       Provider<ImagePickerService>(
         create: (BuildContext context) => ImagePickerService(),
       ),
       Provider<PromptRepository>.value(value: repository),
       Provider<PromptVersionRepository>.value(value: versionRepository),
       Provider<PromptGroupRepository>.value(value: groupRepository),
+      Provider<PromptExportService>.value(value: exportService),
       ChangeNotifierProvider<ThemeController>(
         create: (BuildContext context) => ThemeController(preferences),
       ),
@@ -647,5 +684,59 @@ void main() {
     expect(find.text('EXAMPLE OUTPUTS'), findsOneWidget);
     expect(find.byIcon(Icons.image_not_supported_outlined), findsNWidgets(2));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('settings exports prompts to DOCX and handles empty library', (
+    WidgetTester tester,
+  ) async {
+    final FakeDeviceFileSaver fileSaver = FakeDeviceFileSaver();
+    await tester.pumpWidget(
+      await buildTestApp(
+        repository,
+        versionRepository,
+        groupRepository,
+        fileSaver: fileSaver,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Navigate to Settings tab.
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Export Prompts (.docx)'), findsOneWidget);
+
+    // Empty library shows error snackbar and does not invoke saver.
+    await tester.tap(find.text('Export Prompts (.docx)'));
+    await tester.pumpAndSettle();
+    expect(find.text('No prompts to export.'), findsOneWidget);
+    expect(fileSaver.lastBytes, isNull);
+
+    // Add a prompt and export again.
+    final DateTime now = DateTime(2026, 6, 15, 10, 0);
+    repository.store['p1'] = Prompt(
+      id: 'p1',
+      title: 'Exported Prompt',
+      description: 'Description',
+      createdAt: now,
+      updatedAt: now,
+    );
+    versionRepository.versions['v1'] = PromptVersion(
+      id: 'v1',
+      promptId: 'p1',
+      label: 'v1',
+      orderIndex: 0,
+      promptText: 'Hello world',
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    await tester.tap(find.text('Export Prompts (.docx)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Exported 1 prompt to DOCX.'), findsOneWidget);
+    expect(fileSaver.lastFileName, endsWith('.docx'));
+    expect(fileSaver.lastBytes, isNotNull);
+    expect(fileSaver.lastBytes!.isNotEmpty, isTrue);
   });
 }
