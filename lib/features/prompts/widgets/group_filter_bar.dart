@@ -2,109 +2,146 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../models/prompt_group.dart';
-import '../../../shared/widgets/bouncing_wrapper.dart';
+import '../../../shared/utils/haptics.dart';
 
+/// Horizontal filter row: All, Favorites, each group, and "New group".
+/// Long-press a group to manage it.
 class GroupFilterBar extends StatelessWidget {
   const GroupFilterBar({
     super.key,
     required this.groups,
     required this.selectedGroupId,
-    required this.onSelect,
+    required this.favoritesOnly,
+    required this.onSelectGroup,
+    required this.onFavoritesChanged,
     required this.onCreate,
+    required this.onManage,
+    this.padding = const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
   });
 
   final List<PromptGroup> groups;
   final String? selectedGroupId;
-  final ValueChanged<String?> onSelect;
+  final bool favoritesOnly;
+  final ValueChanged<String?> onSelectGroup;
+  final ValueChanged<bool> onFavoritesChanged;
   final VoidCallback onCreate;
+  final ValueChanged<PromptGroup> onManage;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
+    final AppPalette palette = AppPalette.of(context);
+    final bool allSelected = selectedGroupId == null && !favoritesOnly;
     return SizedBox(
-      height: 36,
+      height: AppSpacing.minTouch,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+        padding: padding,
         children: <Widget>[
-          _FilterChip(
+          _Chip(
             label: 'All',
-            isSelected: selectedGroupId == null,
-            onTap: () => onSelect(null),
+            selected: allSelected,
+            onTap: () {
+              onFavoritesChanged(false);
+              onSelectGroup(null);
+            },
           ),
-          const SizedBox(width: AppSpacing.sm),
-          for (final PromptGroup group in groups) ...<Widget>[
-            _FilterChip(
-              label: group.name,
-              isSelected: selectedGroupId == group.id,
-              onTap: () => onSelect(group.id),
+          _Chip(
+            label: 'Favorites',
+            selected: favoritesOnly,
+            leading: Icon(
+              favoritesOnly ? Icons.star_rounded : Icons.star_outline_rounded,
+              size: 16,
+              color: palette.favorite,
             ),
-            const SizedBox(width: AppSpacing.sm),
-          ],
-          _NewGroupFilterChip(onTap: onCreate),
+            onTap: () => onFavoritesChanged(!favoritesOnly),
+          ),
+          for (final PromptGroup group in groups)
+            _Chip(
+              label: group.name,
+              selected: selectedGroupId == group.id,
+              leading: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: AppPalette.groupColor(
+                    group.id,
+                    colorIndex: group.colorIndex,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              onTap: () =>
+                  onSelectGroup(selectedGroupId == group.id ? null : group.id),
+              onLongPress: () => onManage(group),
+              semanticHint: 'Long-press to rename, recolor or delete',
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: ActionChip(
+              avatar: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('New group'),
+              onPressed: onCreate,
+              side: BorderSide(
+                color: Theme.of(context).colorScheme.outline,
+                style: BorderStyle.solid,
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
+class _Chip extends StatelessWidget {
+  const _Chip({
     required this.label,
-    required this.isSelected,
+    required this.selected,
     required this.onTap,
+    this.leading,
+    this.onLongPress,
+    this.semanticHint,
   });
 
   final String label;
-  final bool isSelected;
+  final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final Widget? leading;
+  final String? semanticHint;
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return BouncingWrapper(
-      onTap: onTap,
-      lowerBound: 0.96,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppColors.royalIndigo
-              : theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.7),
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: isSelected ? Colors.white : theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w700,
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: AppSpacing.sm, top: 6, bottom: 6),
+      child: Semantics(
+        hint: semanticHint,
+        child: GestureDetector(
+          onLongPress: onLongPress == null
+              ? null
+              : () {
+                  Haptics.selection();
+                  onLongPress!();
+                },
+          child: FilterChip(
+            label: Text(label),
+            avatar: leading,
+            selected: selected,
+            onSelected: (_) {
+              Haptics.selection();
+              onTap();
+            },
+            labelStyle: TextStyle(
+              color: selected ? scheme.onPrimaryContainer : scheme.onSurface,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+            side: BorderSide(
+              color: selected ? Colors.transparent : scheme.outlineVariant,
+            ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _NewGroupFilterChip extends StatelessWidget {
-  const _NewGroupFilterChip({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return BouncingWrapper(
-      onTap: onTap,
-      lowerBound: 0.96,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(
-            color: AppColors.royalIndigo.withValues(alpha: 0.5),
-            width: 1.5,
-          ),
-        ),
-        child: const Icon(Icons.add_rounded, size: 16, color: AppColors.royalIndigo),
       ),
     );
   }

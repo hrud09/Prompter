@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_theme.dart';
-import 'bouncing_wrapper.dart';
 
 Future<bool> showConfirmationDialog(
   BuildContext context, {
@@ -16,19 +15,12 @@ Future<bool> showConfirmationDialog(
     context: context,
     builder: (BuildContext dialogContext) {
       final ThemeData theme = Theme.of(dialogContext);
+      final ColorScheme scheme = theme.colorScheme;
       return AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sheet),
-        ),
-        titlePadding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.xl, AppSpacing.xl, AppSpacing.sm),
-        contentPadding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.xs, AppSpacing.xl, AppSpacing.lg),
-        actionsPadding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.lg),
-        title: Text(
-          title,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-          ),
-        ),
+        icon: isDestructive
+            ? Icon(Icons.delete_outline_rounded, color: scheme.error, size: 28)
+            : null,
+        title: Text(title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -36,65 +28,44 @@ Future<bool> showConfirmationDialog(
             if (highlight != null) ...<Widget>[
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(12),
+                  color: scheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Text(
-                  '"$highlight"',
+                  highlight,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.md),
             ],
-            Text(
-              message,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                height: 1.5,
-              ),
-            ),
+            Text(message),
           ],
         ),
         actions: <Widget>[
-          BouncingWrapper(
-            onTap: () => Navigator.of(dialogContext).pop(false),
-            child: TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                shape: const StadiumBorder(),
-              ),
-              child: Text(
-                cancelLabel,
-                style: TextStyle(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.onSurfaceVariant,
             ),
+            child: Text(cancelLabel),
           ),
-          BouncingWrapper(
-            onTap: () => Navigator.of(dialogContext).pop(true),
-            child: TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: TextButton.styleFrom(
-                backgroundColor:
-                    isDestructive ? AppColors.coralRed : AppColors.sunnyAmber,
-                foregroundColor:
-                    isDestructive ? Colors.white : const Color(0xFF1E1400),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: const StadiumBorder(),
-              ),
-              child: Text(
-                confirmLabel,
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: isDestructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: scheme.error,
+                    foregroundColor: scheme.onError,
+                  )
+                : null,
+            child: Text(confirmLabel),
           ),
         ],
       );

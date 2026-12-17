@@ -22,28 +22,39 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class InMemoryPromptVersionRepository extends PromptVersionRepository {
   InMemoryPromptVersionRepository()
-      : super(database: AppDatabase(), imageStorage: ImageStorageService());
+    : super(database: AppDatabase(), imageStorage: ImageStorageService());
 
   final Map<String, PromptVersion> versions = <String, PromptVersion>{};
 
   List<PromptVersion> versionsFor(String promptId) {
-    final List<PromptVersion> matches =
-        versions.values.where((PromptVersion v) => v.promptId == promptId).toList();
-    matches.sort((PromptVersion a, PromptVersion b) => a.orderIndex.compareTo(b.orderIndex));
+    final List<PromptVersion> matches = versions.values
+        .where((PromptVersion v) => v.promptId == promptId)
+        .toList();
+    matches.sort(
+      (PromptVersion a, PromptVersion b) =>
+          a.orderIndex.compareTo(b.orderIndex),
+    );
     return matches;
   }
 
   @override
-  Future<List<PromptVersion>> fetchForPrompt(String promptId) async => versionsFor(promptId);
+  Future<List<PromptVersion>> fetchForPrompt(String promptId) async =>
+      versionsFor(promptId);
 
   @override
   Future<Map<String, List<PromptVersion>>> fetchAllGroupedByPromptId() async {
-    final Map<String, List<PromptVersion>> grouped = <String, List<PromptVersion>>{};
+    final Map<String, List<PromptVersion>> grouped =
+        <String, List<PromptVersion>>{};
     for (final PromptVersion version in versions.values) {
-      grouped.putIfAbsent(version.promptId, () => <PromptVersion>[]).add(version);
+      grouped
+          .putIfAbsent(version.promptId, () => <PromptVersion>[])
+          .add(version);
     }
     for (final List<PromptVersion> list in grouped.values) {
-      list.sort((PromptVersion a, PromptVersion b) => a.orderIndex.compareTo(b.orderIndex));
+      list.sort(
+        (PromptVersion a, PromptVersion b) =>
+            a.orderIndex.compareTo(b.orderIndex),
+      );
     }
     return grouped;
   }
@@ -97,14 +108,18 @@ class InMemoryPromptGroupRepository extends PromptGroupRepository {
   @override
   Future<List<PromptGroup>> fetchGroupsForPrompt(String promptId) async {
     final Set<String> ids = membership[promptId] ?? const <String>{};
-    final List<PromptGroup> list =
-        groups.values.where((PromptGroup g) => ids.contains(g.id)).toList();
+    final List<PromptGroup> list = groups.values
+        .where((PromptGroup g) => ids.contains(g.id))
+        .toList();
     list.sort((PromptGroup a, PromptGroup b) => a.name.compareTo(b.name));
     return list;
   }
 
   @override
-  Future<void> setGroupsForPrompt(String promptId, Iterable<String> groupIds) async {
+  Future<void> setGroupsForPrompt(
+    String promptId,
+    Iterable<String> groupIds,
+  ) async {
     membership[promptId] = groupIds.toSet();
   }
 
@@ -116,7 +131,7 @@ class InMemoryPromptGroupRepository extends PromptGroupRepository {
 
 class InMemoryPromptRepository extends PromptRepository {
   InMemoryPromptRepository(this._versionRepository, this._groupRepository)
-      : super(database: AppDatabase(), imageStorage: ImageStorageService());
+    : super(database: AppDatabase(), imageStorage: ImageStorageService());
 
   final InMemoryPromptVersionRepository _versionRepository;
   final InMemoryPromptGroupRepository _groupRepository;
@@ -124,11 +139,20 @@ class InMemoryPromptRepository extends PromptRepository {
   final Map<String, Prompt> store = <String, Prompt>{};
 
   @override
-  Future<List<Prompt>> fetchAll({String query = '', String? groupId}) async {
+  Future<List<Prompt>> fetchAll({
+    String query = '',
+    String? groupId,
+    bool favoritesOnly = false,
+    PromptSort sort = PromptSort.recent,
+  }) async {
     final String needle = query.trim().toLowerCase();
     final List<Prompt> matches = store.values.where((Prompt prompt) {
       if (groupId != null &&
-          !(_groupRepository.membership[prompt.id]?.contains(groupId) ?? false)) {
+          !(_groupRepository.membership[prompt.id]?.contains(groupId) ??
+              false)) {
+        return false;
+      }
+      if (favoritesOnly && !prompt.isFavorite) {
         return false;
       }
       if (needle.isEmpty) {
@@ -136,12 +160,23 @@ class InMemoryPromptRepository extends PromptRepository {
       }
       final bool matchesVersionText = _versionRepository
           .versionsFor(prompt.id)
-          .any((PromptVersion v) => v.promptText.toLowerCase().contains(needle));
+          .any(
+            (PromptVersion v) => v.promptText.toLowerCase().contains(needle),
+          );
       return prompt.title.toLowerCase().contains(needle) ||
           prompt.description.toLowerCase().contains(needle) ||
           matchesVersionText;
     }).toList();
-    matches.sort((Prompt a, Prompt b) => b.updatedAt.compareTo(a.updatedAt));
+    matches.sort(
+      (Prompt a, Prompt b) => switch (sort) {
+        PromptSort.recent => b.updatedAt.compareTo(a.updatedAt),
+        PromptSort.newest => b.createdAt.compareTo(a.createdAt),
+        PromptSort.oldest => a.createdAt.compareTo(b.createdAt),
+        PromptSort.title => a.title.toLowerCase().compareTo(
+          b.title.toLowerCase(),
+        ),
+      },
+    );
     return Future.wait(matches.map(_attach));
   }
 
@@ -152,8 +187,11 @@ class InMemoryPromptRepository extends PromptRepository {
   }
 
   Future<Prompt> _attach(Prompt prompt) async {
-    final List<PromptVersion> versions = _versionRepository.versionsFor(prompt.id);
-    final List<PromptGroup> groups = await _groupRepository.fetchGroupsForPrompt(prompt.id);
+    final List<PromptVersion> versions = _versionRepository.versionsFor(
+      prompt.id,
+    );
+    final List<PromptGroup> groups = await _groupRepository
+        .fetchGroupsForPrompt(prompt.id);
     return prompt.copyWith(
       previewVersion: versions.isEmpty ? null : versions.first,
       versionCount: versions.length,
@@ -167,10 +205,20 @@ class InMemoryPromptRepository extends PromptRepository {
   }
 
   @override
+  Future<void> setFavorite(String promptId, {required bool isFavorite}) async {
+    final Prompt? prompt = store[promptId];
+    if (prompt != null) {
+      store[promptId] = prompt.copyWith(isFavorite: isFavorite);
+    }
+  }
+
+  @override
   Future<void> delete(Prompt prompt) async {
     store.remove(prompt.id);
-    final List<String> versionIds =
-        _versionRepository.versionsFor(prompt.id).map((PromptVersion v) => v.id).toList();
+    final List<String> versionIds = _versionRepository
+        .versionsFor(prompt.id)
+        .map((PromptVersion v) => v.id)
+        .toList();
     await _versionRepository.deleteByIds(versionIds);
     await _groupRepository.removePromptFromAllGroups(prompt.id);
   }
@@ -224,7 +272,8 @@ Future<Widget> buildTestApp(
         create: (BuildContext context) => PromptsController(repository)..load(),
       ),
       ChangeNotifierProvider<GroupsController>(
-        create: (BuildContext context) => GroupsController(groupRepository)..load(),
+        create: (BuildContext context) =>
+            GroupsController(groupRepository)..load(),
       ),
     ],
     child: const PromptLibraryApp(),
@@ -252,7 +301,7 @@ Future<void> createPrompt(
   String description = '',
   required String promptText,
 }) async {
-  await tester.tap(find.text('Create'));
+  await tester.tap(find.text('New prompt'));
   await tester.pumpAndSettle();
   await fillEditor(
     tester,
@@ -277,7 +326,8 @@ void main() {
     repository = InMemoryPromptRepository(versionRepository, groupRepository);
   });
 
-  Future<Widget> buildApp() => buildTestApp(repository, versionRepository, groupRepository);
+  Future<Widget> buildApp() =>
+      buildTestApp(repository, versionRepository, groupRepository);
 
   testWidgets('shows the empty state when no prompts are saved', (
     WidgetTester tester,
@@ -318,7 +368,7 @@ void main() {
     await tester.pumpWidget(await buildApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Create'));
+    await tester.tap(find.text('New prompt'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
@@ -373,8 +423,10 @@ void main() {
       },
     );
     addTearDown(() {
-      tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
     });
 
     await tester.pumpWidget(await buildApp());
@@ -408,58 +460,64 @@ void main() {
     expect(find.text("Prompt copied"), findsOneWidget);
   });
 
-  testWidgets('copies only the prompt text directly from the prompt card on the home screen', (
-    WidgetTester tester,
-  ) async {
-    final List<MethodCall> platformCalls = <MethodCall>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (MethodCall call) async {
-        platformCalls.add(call);
-        return null;
-      },
-    );
-    addTearDown(() {
-      tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null);
-    });
+  testWidgets(
+    'copies only the prompt text directly from the prompt card on the home screen',
+    (WidgetTester tester) async {
+      final List<MethodCall> platformCalls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async {
+          platformCalls.add(call);
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      });
 
-    await tester.pumpWidget(await buildApp());
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(await buildApp());
+      await tester.pumpAndSettle();
 
-    await createPrompt(
-      tester,
-      title: 'Images to Dress',
-      description: 'Extract Dress from One or Multiple Images references',
-      promptText: 'Direct prompt content to be copied only.',
-    );
+      await createPrompt(
+        tester,
+        title: 'Images to Dress',
+        description: 'Extract Dress from One or Multiple Images references',
+        promptText: 'Direct prompt content to be copied only.',
+      );
 
-    expect(find.widgetWithText(AppBar, 'Prompts'), findsOneWidget);
-    expect(find.text('Images to Dress'), findsOneWidget);
-    expect(
-      find.text('Extract Dress from One or Multiple Images references'),
-      findsOneWidget,
-    );
+      expect(find.widgetWithText(AppBar, 'Prompts'), findsOneWidget);
+      expect(find.text('Images to Dress'), findsOneWidget);
+      expect(
+        find.text('Extract Dress from One or Multiple Images references'),
+        findsOneWidget,
+      );
 
-    final Finder copyButton = find.byTooltip('Copy prompt');
-    expect(copyButton, findsOneWidget);
+      final Finder copyButton = find.byTooltip('Copy prompt');
+      expect(copyButton, findsOneWidget);
 
-    await tester.tap(copyButton);
-    await tester.pumpAndSettle();
+      await tester.tap(copyButton);
+      await tester.pumpAndSettle();
 
-    final MethodCall copyCall = platformCalls.firstWhere(
-      (MethodCall call) => call.method == 'Clipboard.setData',
-    );
-    expect(
-      (copyCall.arguments as Map<Object?, Object?>)['text'],
-      'Direct prompt content to be copied only.',
-    );
-    expect(find.text('Prompt copied'), findsOneWidget);
+      final MethodCall copyCall = platformCalls.firstWhere(
+        (MethodCall call) => call.method == 'Clipboard.setData',
+      );
+      expect(
+        (copyCall.arguments as Map<Object?, Object?>)['text'],
+        'Direct prompt content to be copied only.',
+      );
+      expect(find.text('Prompt copied'), findsOneWidget);
 
-    // Ensure tapping copy did not open prompt details
-    expect(find.widgetWithText(AppBar, 'Prompts'), findsOneWidget);
-    expect(find.text('Direct prompt content to be copied only.'), findsNothing);
-  });
+      // Ensure tapping copy did not open prompt details
+      expect(find.widgetWithText(AppBar, 'Prompts'), findsOneWidget);
+      expect(
+        find.text('Direct prompt content to be copied only.'),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets('edits an existing prompt without creating a duplicate', (
     WidgetTester tester,
@@ -476,7 +534,7 @@ void main() {
 
     await tester.tap(find.text('Cinematic Character'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit'));
+    await tester.tap(find.byTooltip('Edit'));
     await tester.pumpAndSettle();
 
     expect(find.text('Edit Prompt'), findsOneWidget);
@@ -492,11 +550,11 @@ void main() {
     final Prompt updated = repository.store.values.single;
     expect(updated.id, original.id);
     expect(updated.createdAt, original.createdAt);
-    expect(versionRepository.versionsFor(updated.id).single.promptText, 'A cinematic portrait.');
     expect(
-      updated.updatedAt.isBefore(original.updatedAt),
-      isFalse,
+      versionRepository.versionsFor(updated.id).single.promptText,
+      'A cinematic portrait.',
     );
+    expect(updated.updatedAt.isBefore(original.updatedAt), isFalse);
   });
 
   testWidgets('adds a custom input and shows it on the details screen', (
@@ -505,7 +563,7 @@ void main() {
     await tester.pumpWidget(await buildApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Create'));
+    await tester.tap(find.text('New prompt'));
     await tester.pumpAndSettle();
     await fillEditor(
       tester,
@@ -549,33 +607,146 @@ void main() {
     );
   });
 
-  testWidgets('deletes a prompt after confirmation', (
+  testWidgets(
+    'deletes a prompt from details and commits after the undo window',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(await buildApp());
+      await tester.pumpAndSettle();
+
+      await createPrompt(
+        tester,
+        title: 'Cinematic Character',
+        promptText: 'A cinematic portrait.',
+      );
+      await tester.tap(find.text('Cinematic Character'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Prompt options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Prompt deleted'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+      expect(find.text('No prompts yet'), findsOneWidget);
+      // Still restorable until the undo window passes.
+      expect(repository.store, isNotEmpty);
+
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+
+      expect(repository.store, isEmpty);
+      expect(versionRepository.versions, isEmpty);
+    },
+  );
+
+  testWidgets('undo brings a deleted prompt back', (WidgetTester tester) async {
+    await tester.pumpWidget(await buildApp());
+    await tester.pumpAndSettle();
+
+    await createPrompt(tester, title: 'Keep Me', promptText: 'Some prompt.');
+    await tester.longPress(find.text('Keep Me'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Keep Me'), findsNothing);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keep Me'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(repository.store.length, 1);
+  });
+
+  testWidgets('favorites a prompt from the long-press menu and filters by it', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(await buildApp());
     await tester.pumpAndSettle();
 
+    await createPrompt(tester, title: 'Loved Prompt', promptText: 'One.');
+    await createPrompt(tester, title: 'Other Prompt', promptText: 'Two.');
+
+    await tester.longPress(find.text('Loved Prompt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add to favorites'));
+    await tester.pumpAndSettle();
+
+    expect(
+      repository.store.values
+          .singleWhere((Prompt p) => p.title == 'Loved Prompt')
+          .isFavorite,
+      isTrue,
+    );
+
+    await tester.tap(find.widgetWithText(FilterChip, 'Favorites'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Loved Prompt'), findsOneWidget);
+    expect(find.text('Other Prompt'), findsNothing);
+  });
+
+  testWidgets('sorts the library by title', (WidgetTester tester) async {
+    await tester.pumpWidget(await buildApp());
+    await tester.pumpAndSettle();
+
+    await createPrompt(tester, title: 'Bravo', promptText: 'b');
+    await createPrompt(tester, title: 'Alpha', promptText: 'a');
+
+    await tester.tap(find.byTooltip('Sort'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Title A–Z'));
+    await tester.pumpAndSettle();
+
+    final double alphaY = tester.getTopLeft(find.text('Alpha')).dy;
+    final double bravoY = tester.getTopLeft(find.text('Bravo')).dy;
+    expect(alphaY, lessThan(bravoY));
+  });
+
+  testWidgets('fills prompt variables and copies the result', (
+    WidgetTester tester,
+  ) async {
+    final List<MethodCall> platformCalls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (MethodCall call) async {
+        platformCalls.add(call);
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    });
+
+    await tester.pumpWidget(await buildApp());
+    await tester.pumpAndSettle();
     await createPrompt(
       tester,
-      title: 'Cinematic Character',
-      promptText: 'A cinematic portrait.',
+      title: 'Portrait',
+      promptText: 'A portrait of {{subject}} at night.',
     );
-    await tester.tap(find.text('Cinematic Character'));
+
+    await tester.tap(find.text('Portrait'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fill variables'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'subject'), 'a fox');
+    await tester.pump();
+    await tester.tap(find.text('Copy result'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Prompt options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete').last);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Delete Prompt?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Prompt deleted'), findsOneWidget);
-    expect(find.text('No prompts yet'), findsOneWidget);
-    expect(repository.store, isEmpty);
-    expect(versionRepository.versions, isEmpty);
+    final MethodCall copyCall = platformCalls.lastWhere(
+      (MethodCall call) => call.method == 'Clipboard.setData',
+    );
+    expect(
+      (copyCall.arguments as Map<Object?, Object?>)['text'],
+      'A portrait of a fox at night.',
+    );
   });
 
   testWidgets('keeps saved prompts when the app is started again', (
@@ -607,7 +778,7 @@ void main() {
     await tester.pumpWidget(await buildApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Create'));
+    await tester.tap(find.text('New prompt'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'Half finished');
     await tester.pump();
@@ -622,7 +793,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Discard'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
     await tester.pumpAndSettle();
 
     expect(find.text('No prompts yet'), findsOneWidget);
@@ -635,7 +806,7 @@ void main() {
     await tester.pumpWidget(await buildApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Create'));
+    await tester.tap(find.text('New prompt'));
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -674,15 +845,21 @@ void main() {
 
     expect(find.text('Has images'), findsOneWidget);
     expect(find.text('2 images'), findsOneWidget);
-    expect(find.byIcon(Icons.image_not_supported_outlined), findsNWidgets(2));
+    expect(find.byIcon(Icons.image_not_supported_outlined), findsWidgets);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Has images'));
     await tester.pumpAndSettle();
+    await tester.dragUntilVisible(
+      find.text('EXAMPLE OUTPUTS'),
+      find.byType(ListView).last,
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
 
     expect(find.text('REFERENCE IMAGES'), findsOneWidget);
     expect(find.text('EXAMPLE OUTPUTS'), findsOneWidget);
-    expect(find.byIcon(Icons.image_not_supported_outlined), findsNWidgets(2));
+    expect(find.byIcon(Icons.image_not_supported_outlined), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

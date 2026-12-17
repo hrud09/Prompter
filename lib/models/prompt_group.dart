@@ -8,6 +8,7 @@ class PromptGroupFields {
   static const String description = 'description';
   static const String createdAt = 'created_at';
   static const String updatedAt = 'updated_at';
+  static const String colorIndex = 'color_index';
 }
 
 @immutable
@@ -18,6 +19,7 @@ class PromptGroup {
     required this.createdAt,
     required this.updatedAt,
     this.description = '',
+    this.colorIndex = -1,
   });
 
   factory PromptGroup.fromMap(Map<String, Object?> map) {
@@ -27,6 +29,7 @@ class PromptGroup {
       description: map[PromptGroupFields.description] as String? ?? '',
       createdAt: _decodeDate(map[PromptGroupFields.createdAt]),
       updatedAt: _decodeDate(map[PromptGroupFields.updatedAt]),
+      colorIndex: map[PromptGroupFields.colorIndex] as int? ?? -1,
     );
   }
 
@@ -36,10 +39,14 @@ class PromptGroup {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// Index into the group palette, or -1 to derive one from [id].
+  final int colorIndex;
+
   PromptGroup copyWith({
     String? name,
     String? description,
     DateTime? updatedAt,
+    int? colorIndex,
   }) {
     return PromptGroup(
       id: id,
@@ -47,6 +54,7 @@ class PromptGroup {
       description: description ?? this.description,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      colorIndex: colorIndex ?? this.colorIndex,
     );
   }
 
@@ -57,6 +65,7 @@ class PromptGroup {
       PromptGroupFields.description: description,
       PromptGroupFields.createdAt: createdAt.toUtc().millisecondsSinceEpoch,
       PromptGroupFields.updatedAt: updatedAt.toUtc().millisecondsSinceEpoch,
+      PromptGroupFields.colorIndex: colorIndex,
     };
   }
 

@@ -11,6 +11,7 @@ class PromptFields {
   static const String description = 'description';
   static const String createdAt = 'created_at';
   static const String updatedAt = 'updated_at';
+  static const String isFavorite = 'is_favorite';
 }
 
 @immutable
@@ -21,6 +22,7 @@ class Prompt {
     required this.description,
     required this.createdAt,
     required this.updatedAt,
+    this.isFavorite = false,
     this.previewVersion,
     this.versionCount = 0,
     this.groups = const <PromptGroup>[],
@@ -33,6 +35,7 @@ class Prompt {
       description: map[PromptFields.description] as String? ?? '',
       createdAt: _decodeDate(map[PromptFields.createdAt]),
       updatedAt: _decodeDate(map[PromptFields.updatedAt]),
+      isFavorite: (map[PromptFields.isFavorite] as int? ?? 0) != 0,
     );
   }
 
@@ -41,6 +44,7 @@ class Prompt {
   final String description;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final bool isFavorite;
 
   /// Transient, not persisted on this row: the lowest-`orderIndex` version,
   /// populated by [PromptRepository] for list/card previews.
@@ -56,6 +60,7 @@ class Prompt {
     String? title,
     String? description,
     DateTime? updatedAt,
+    bool? isFavorite,
     PromptVersion? previewVersion,
     int? versionCount,
     List<PromptGroup>? groups,
@@ -66,6 +71,7 @@ class Prompt {
       description: description ?? this.description,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      isFavorite: isFavorite ?? this.isFavorite,
       previewVersion: previewVersion ?? this.previewVersion,
       versionCount: versionCount ?? this.versionCount,
       groups: groups ?? this.groups,
@@ -79,6 +85,7 @@ class Prompt {
       PromptFields.description: description,
       PromptFields.createdAt: createdAt.toUtc().millisecondsSinceEpoch,
       PromptFields.updatedAt: updatedAt.toUtc().millisecondsSinceEpoch,
+      PromptFields.isFavorite: isFavorite ? 1 : 0,
     };
   }
 

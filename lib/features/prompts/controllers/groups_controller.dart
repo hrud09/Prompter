@@ -45,7 +45,16 @@ class GroupsController extends ChangeNotifier {
   }
 
   Future<void> rename(PromptGroup group, String name) async {
-    await _repository.save(group.copyWith(name: name.trim(), updatedAt: DateTime.now()));
+    await _repository.save(
+      group.copyWith(name: name.trim(), updatedAt: DateTime.now()),
+    );
+    await load();
+  }
+
+  Future<void> setColor(PromptGroup group, int colorIndex) async {
+    await _repository.save(
+      group.copyWith(colorIndex: colorIndex, updatedAt: DateTime.now()),
+    );
     await load();
   }
 

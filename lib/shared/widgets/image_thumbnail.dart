@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_theme.dart';
-import 'bouncing_wrapper.dart';
 import 'local_image_view.dart';
+import 'pressable.dart';
 
 class ImageThumbnail extends StatelessWidget {
   const ImageThumbnail({
@@ -12,6 +12,7 @@ class ImageThumbnail extends StatelessWidget {
     required this.semanticLabel,
     this.onTap,
     this.onRemove,
+    this.heroTag,
   });
 
   final String fileName;
@@ -19,13 +20,18 @@ class ImageThumbnail extends StatelessWidget {
   final String semanticLabel;
   final VoidCallback? onTap;
   final VoidCallback? onRemove;
+  final Object? heroTag;
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
-    final bool isDark = theme.brightness == Brightness.dark;
-
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    const BorderRadius radius = BorderRadius.all(
+      Radius.circular(AppRadius.thumbnail),
+    );
+    Widget image = LocalImageView(fileName: fileName, decodeWidth: size);
+    if (heroTag != null) {
+      image = Hero(tag: heroTag!, child: image);
+    }
     return SizedBox(
       width: size,
       height: size,
@@ -33,40 +39,25 @@ class ImageThumbnail extends StatelessWidget {
         clipBehavior: Clip.none,
         children: <Widget>[
           Positioned.fill(
-            child: BouncingWrapper(
+            child: Pressable(
               onTap: onTap,
-              lowerBound: 0.94,
+              semanticLabel: semanticLabel,
+              borderRadius: radius,
+              pressedScale: 0.95,
+              color: scheme.surfaceContainerHigh,
               child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppRadius.thumbnail),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.8),
-                    width: 1.2,
-                  ),
-                  boxShadow: AppColors.cardShadow(isDark: isDark),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(color: scheme.outlineVariant),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Material(
-                  color: scheme.surfaceContainerHigh,
-                  child: InkWell(
-                    onTap: onTap,
-                    child: Semantics(
-                      label: semanticLabel,
-                      button: onTap != null,
-                      child: LocalImageView(
-                        fileName: fileName,
-                        decodeWidth: size,
-                      ),
-                    ),
-                  ),
-                ),
+                child: image,
               ),
             ),
           ),
           if (onRemove != null)
             Positioned(
-              top: -4,
-              right: -4,
+              top: -10,
+              right: -10,
               child: _RemoveButton(onPressed: onRemove!),
             ),
         ],
@@ -82,32 +73,36 @@ class _RemoveButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: 'Remove image',
-      button: true,
-      child: Tooltip(
-        message: 'Remove image',
-        child: BouncingWrapper(
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    // 40x40 hit area around a 24px visual.
+    return Tooltip(
+      message: 'Remove image',
+      child: Semantics(
+        label: 'Remove image',
+        button: true,
+        child: InkResponse(
           onTap: onPressed,
-          child: Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: AppColors.coralRed,
-              shape: BoxShape.circle,
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: AppColors.coralRed.withValues(alpha: 0.35),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
+          radius: 20,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Center(
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: scheme.inverseSurface,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: scheme.surfaceContainerLowest,
+                    width: 2,
+                  ),
                 ),
-              ],
-            ),
-            child: const Center(
-              child: Icon(
-                Icons.close_rounded,
-                size: 16,
-                color: Colors.white,
+                child: const Icon(
+                  Icons.close_rounded,
+                  size: 14,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),

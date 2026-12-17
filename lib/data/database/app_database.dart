@@ -14,7 +14,7 @@ class AppDatabase {
   static const String groupMemberGroupId = 'group_id';
 
   static const String _fileName = 'prompt_library.db';
-  static const int _schemaVersion = 2;
+  static const int _schemaVersion = 3;
 
   Future<Database>? _pending;
 
@@ -46,10 +46,14 @@ class AppDatabase {
       onCreate: (Database db, int version) async {
         await _createLegacyPromptsTable(db);
         await _migrateToVersionedSchema(db);
+        await _migrateToFavoritesAndColors(db);
       },
       onUpgrade: (Database db, int oldVersion, int newVersion) async {
         if (oldVersion < 2) {
           await _migrateToVersionedSchema(db);
+        }
+        if (oldVersion < 3) {
+          await _migrateToFavoritesAndColors(db);
         }
       },
     );
@@ -118,7 +122,9 @@ class AppDatabase {
         'ON $promptGroupMembersTable ($groupMemberGroupId)',
       );
 
-      final List<Map<String, Object?>> legacyRows = await txn.query(promptsTable);
+      final List<Map<String, Object?>> legacyRows = await txn.query(
+        promptsTable,
+      );
       for (final Map<String, Object?> row in legacyRows) {
         final int createdAt = row[PromptFields.createdAt] as int? ?? 0;
         final int updatedAt = row[PromptFields.updatedAt] as int? ?? createdAt;
@@ -130,8 +136,10 @@ class AppDatabase {
           PromptVersionFields.promptText: row['prompt_text'] as String? ?? '',
           PromptVersionFields.referenceImages:
               row['reference_images'] as String? ?? '[]',
-          PromptVersionFields.outputImages: row['output_images'] as String? ?? '[]',
-          PromptVersionFields.customInputs: row['custom_inputs'] as String? ?? '[]',
+          PromptVersionFields.outputImages:
+              row['output_images'] as String? ?? '[]',
+          PromptVersionFields.customInputs:
+              row['custom_inputs'] as String? ?? '[]',
           PromptVersionFields.createdAt: createdAt,
           PromptVersionFields.updatedAt: updatedAt,
         });
@@ -159,5 +167,15 @@ class AppDatabase {
         'ON $promptsTable (${PromptFields.updatedAt} DESC)',
       );
     });
+  }
+
+  /// Schema v3: favorite flag on prompts and a color index on groups.
+  Future<void> _migrateToFavoritesAndColors(Database db) async {
+    await db.execute(
+      'ALTER TABLE $promptsTable ADD COLUMN ${PromptFields.isFavorite} INTEGER NOT NULL DEFAULT 0',
+    );
+    await db.execute(
+      'ALTER TABLE $promptGroupsTable ADD COLUMN ${PromptGroupFields.colorIndex} INTEGER NOT NULL DEFAULT -1',
+    );
   }
 }

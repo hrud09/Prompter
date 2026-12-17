@@ -35,7 +35,9 @@ Future<void> main() async {
     database: database,
     imageStorage: imageStorage,
   );
-  final PromptGroupRepository groupRepository = PromptGroupRepository(database: database);
+  final PromptGroupRepository groupRepository = PromptGroupRepository(
+    database: database,
+  );
   final PromptExportService exportService = PromptExportService(
     promptRepository: repository,
     versionRepository: versionRepository,
@@ -57,10 +59,12 @@ Future<void> main() async {
           create: (BuildContext context) => ThemeController(preferences),
         ),
         ChangeNotifierProvider<PromptsController>(
-          create: (BuildContext context) => PromptsController(repository)..load(),
+          create: (BuildContext context) =>
+              PromptsController(repository, preferences: preferences)..load(),
         ),
         ChangeNotifierProvider<GroupsController>(
-          create: (BuildContext context) => GroupsController(groupRepository)..load(),
+          create: (BuildContext context) =>
+              GroupsController(groupRepository)..load(),
         ),
       ],
       child: const PromptLibraryApp(),

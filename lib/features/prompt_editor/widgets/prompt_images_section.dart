@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
-import '../../../shared/widgets/bouncing_wrapper.dart';
+import '../../../shared/utils/haptics.dart';
 import '../../../shared/widgets/image_thumbnail.dart';
-import '../../../shared/widgets/section_label.dart';
+import '../../../shared/widgets/pressable.dart';
 
+/// A labelled row of images that can be added, opened, removed and
+/// long-press-dragged to reorder.
 class PromptImagesSection extends StatelessWidget {
   const PromptImagesSection({
     super.key,
@@ -15,6 +17,7 @@ class PromptImagesSection extends StatelessWidget {
     required this.onAdd,
     required this.onOpen,
     required this.onRemove,
+    required this.onReorder,
   });
 
   static const double _tileSize = 96;
@@ -26,6 +29,7 @@ class PromptImagesSection extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<int> onOpen;
   final ValueChanged<int> onRemove;
+  final void Function(int oldIndex, int newIndex) onReorder;
 
   @override
   Widget build(BuildContext context) {
@@ -33,26 +37,67 @@ class PromptImagesSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        SectionLabel(label, optional: true),
-        Text(
-          helperText,
-          style: theme.textTheme.bodySmall,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Wrap(
-          spacing: AppSpacing.md,
-          runSpacing: AppSpacing.md,
+        Row(
           children: <Widget>[
-            for (int index = 0; index < images.length; index++)
-              ImageThumbnail(
-                fileName: images[index],
-                size: _tileSize,
-                semanticLabel: '$label image ${index + 1}',
-                onTap: () => onOpen(index),
-                onRemove: () => onRemove(index),
+            Text(label, style: theme.textTheme.titleSmall),
+            const Spacer(),
+            if (images.length > 1)
+              Text(
+                'Hold to reorder',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: AppPalette.of(context).textMuted,
+                  fontWeight: FontWeight.w400,
+                ),
               ),
-            _AddImageTile(size: _tileSize, isBusy: isBusy, onTap: onAdd),
           ],
+        ),
+        const SizedBox(height: 2),
+        Text(helperText, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: _tileSize + 12,
+          child: ReorderableListView.builder(
+            scrollDirection: Axis.horizontal,
+            buildDefaultDragHandles: false,
+            padding: const EdgeInsets.only(top: 12),
+            clipBehavior: Clip.none,
+            itemCount: images.length,
+            onReorderStart: (_) => Haptics.selection(),
+            onReorderItem: onReorder,
+            proxyDecorator:
+                (Widget child, int index, Animation<double> animation) =>
+                    ScaleTransition(
+                      scale: Tween<double>(
+                        begin: 1,
+                        end: 1.06,
+                      ).animate(animation),
+                      child: Material(color: Colors.transparent, child: child),
+                    ),
+            footer: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: _AddImageTile(
+                size: _tileSize,
+                isBusy: isBusy,
+                onTap: onAdd,
+              ),
+            ),
+            itemBuilder: (BuildContext context, int index) {
+              return ReorderableDelayedDragStartListener(
+                key: ValueKey<String>(images[index]),
+                index: index,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: ImageThumbnail(
+                    fileName: images[index],
+                    size: _tileSize,
+                    semanticLabel: '$label image ${index + 1}',
+                    onTap: () => onOpen(index),
+                    onRemove: () => onRemove(index),
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ],
     );
@@ -72,71 +117,41 @@ class _AddImageTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final bool isDark = theme.brightness == Brightness.dark;
-
-    return BouncingWrapper(
-      onTap: isBusy ? null : onTap,
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Material(
-          color: isDark
-              ? theme.colorScheme.surfaceContainerHigh
-              : AppColors.electricBlue.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(AppRadius.thumbnail),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.thumbnail),
-              border: Border.all(
-                color: isDark
-                    ? theme.colorScheme.outlineVariant
-                    : AppColors.electricBlue.withValues(alpha: 0.3),
-                width: 1.5,
-              ),
-            ),
-            child: Semantics(
-              label: 'Add image',
-              button: true,
-              child: Center(
-                child: isBusy
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: AppColors.electricBlue,
-                        ),
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: AppColors.electricBlue.withValues(alpha: 0.15),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.add_rounded,
-                              size: 20,
-                              color: AppColors.electricBlue,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Add',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: isDark
-                                  ? theme.colorScheme.onSurface
-                                  : AppColors.electricBlue,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Pressable(
+        onTap: isBusy ? null : onTap,
+        semanticLabel: 'Add image',
+        borderRadius: BorderRadius.circular(AppRadius.thumbnail),
+        color: scheme.primaryContainer.withValues(alpha: 0.5),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.thumbnail),
+            border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
+          ),
+          child: Center(
+            child: isBusy
+                ? const SizedBox.square(
+                    dimension: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.add_photo_alternate_outlined,
+                        color: scheme.primary,
                       ),
-              ),
-            ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Add',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: scheme.primary),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),

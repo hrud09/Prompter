@@ -37,33 +37,36 @@ void main() {
       expect(updated.updatedAt, DateTime(2026, 10, 1));
     });
 
-    test('carries transient preview/version/group data without persisting it', () {
-      final PromptVersion version = PromptVersion(
-        id: 'v1',
-        promptId: 'abc',
-        label: 'Version 1',
-        orderIndex: 0,
-        promptText: 'Some text',
-        createdAt: prompt.createdAt,
-        updatedAt: prompt.updatedAt,
-      );
-      final PromptGroup group = PromptGroup(
-        id: 'g1',
-        name: 'Characters',
-        createdAt: prompt.createdAt,
-        updatedAt: prompt.updatedAt,
-      );
-      final Prompt withExtras = prompt.copyWith(
-        previewVersion: version,
-        versionCount: 2,
-        groups: <PromptGroup>[group],
-      );
+    test(
+      'carries transient preview/version/group data without persisting it',
+      () {
+        final PromptVersion version = PromptVersion(
+          id: 'v1',
+          promptId: 'abc',
+          label: 'Version 1',
+          orderIndex: 0,
+          promptText: 'Some text',
+          createdAt: prompt.createdAt,
+          updatedAt: prompt.updatedAt,
+        );
+        final PromptGroup group = PromptGroup(
+          id: 'g1',
+          name: 'Characters',
+          createdAt: prompt.createdAt,
+          updatedAt: prompt.updatedAt,
+        );
+        final Prompt withExtras = prompt.copyWith(
+          previewVersion: version,
+          versionCount: 2,
+          groups: <PromptGroup>[group],
+        );
 
-      expect(withExtras.previewVersion, version);
-      expect(withExtras.versionCount, 2);
-      expect(withExtras.groups, <PromptGroup>[group]);
-      expect(withExtras.toMap().containsKey('prompt_text'), isFalse);
-    });
+        expect(withExtras.previewVersion, version);
+        expect(withExtras.versionCount, 2);
+        expect(withExtras.groups, <PromptGroup>[group]);
+        expect(withExtras.toMap().containsKey('prompt_text'), isFalse);
+      },
+    );
   });
 
   group('PromptVersion', () {
@@ -105,9 +108,10 @@ void main() {
     });
 
     test('recovers from malformed stored columns', () {
-      final Map<String, Object?> corrupted = Map<String, Object?>.of(version.toMap())
-        ..[PromptVersionFields.referenceImages] = 'not-json'
-        ..[PromptVersionFields.customInputs] = null;
+      final Map<String, Object?> corrupted =
+          Map<String, Object?>.of(version.toMap())
+            ..[PromptVersionFields.referenceImages] = 'not-json'
+            ..[PromptVersionFields.customInputs] = null;
 
       final PromptVersion restored = PromptVersion.fromMap(corrupted);
 

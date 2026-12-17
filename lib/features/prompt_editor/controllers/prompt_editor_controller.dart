@@ -13,6 +13,9 @@ import '../../../models/prompt_version.dart';
 import '../../../shared/services/image_picker_service.dart';
 import '../../../shared/services/image_storage_service.dart';
 import '../../prompts/controllers/prompts_controller.dart';
+import 'editor_draft_store.dart';
+
+export 'editor_draft_store.dart' show EditorDraft;
 
 enum PromptImageTarget { reference, output }
 
@@ -27,11 +30,13 @@ class PromptVersionDraft {
     List<String>? referenceImages,
     List<String>? outputImages,
     List<CustomInput>? customInputs,
-  })  : labelController = TextEditingController(text: label),
-        promptTextController = TextEditingController(text: promptText),
-        referenceImages = List<String>.of(referenceImages ?? const <String>[]),
-        outputImages = List<String>.of(outputImages ?? const <String>[]),
-        customInputs = List<CustomInput>.of(customInputs ?? const <CustomInput>[]);
+  }) : labelController = TextEditingController(text: label),
+       promptTextController = TextEditingController(text: promptText),
+       referenceImages = List<String>.of(referenceImages ?? const <String>[]),
+       outputImages = List<String>.of(outputImages ?? const <String>[]),
+       customInputs = List<CustomInput>.of(
+         customInputs ?? const <CustomInput>[],
+       );
 
   final String id;
   final TextEditingController labelController;
@@ -45,7 +50,9 @@ class PromptVersionDraft {
   String get label => labelController.text.trim();
 
   List<String> _listFor(PromptImageTarget target) {
-    return target == PromptImageTarget.reference ? referenceImages : outputImages;
+    return target == PromptImageTarget.reference
+        ? referenceImages
+        : outputImages;
   }
 
   void dispose() {
@@ -62,10 +69,11 @@ class PromptEditorController extends ChangeNotifier {
     required this._imageStorage,
     required this._imagePicker,
     Prompt? existing,
-  })  : _existing = existing,
-        titleController = TextEditingController(text: existing?.title ?? ''),
-        descriptionController =
-            TextEditingController(text: existing?.description ?? '') {
+  }) : _existing = existing,
+       titleController = TextEditingController(text: existing?.title ?? ''),
+       descriptionController = TextEditingController(
+         text: existing?.description ?? '',
+       ) {
     if (existing == null) {
       _versions.add(_newDraft(label: 'Version 1'));
       _isLoading = false;
@@ -111,19 +119,24 @@ class PromptEditorController extends ChangeNotifier {
 
   bool get supportsCamera => _imagePicker.supportsCamera;
 
-  List<PromptVersionDraft> get versions => List<PromptVersionDraft>.unmodifiable(_versions);
+  List<PromptVersionDraft> get versions =>
+      List<PromptVersionDraft>.unmodifiable(_versions);
 
   int get activeVersionIndex => _activeVersionIndex;
 
   PromptVersionDraft get activeVersion => _versions[_activeVersionIndex];
 
-  Set<String> get selectedGroupIds => Set<String>.unmodifiable(_selectedGroupIds);
+  Set<String> get selectedGroupIds =>
+      Set<String>.unmodifiable(_selectedGroupIds);
 
-  List<String> get referenceImages => List<String>.unmodifiable(activeVersion.referenceImages);
+  List<String> get referenceImages =>
+      List<String>.unmodifiable(activeVersion.referenceImages);
 
-  List<String> get outputImages => List<String>.unmodifiable(activeVersion.outputImages);
+  List<String> get outputImages =>
+      List<String>.unmodifiable(activeVersion.outputImages);
 
-  List<CustomInput> get customInputs => List<CustomInput>.unmodifiable(activeVersion.customInputs);
+  List<CustomInput> get customInputs =>
+      List<CustomInput>.unmodifiable(activeVersion.customInputs);
 
   bool get hasUnsavedChanges {
     if (_isLoading) {
@@ -163,8 +176,10 @@ class PromptEditorController extends ChangeNotifier {
 
   Future<void> _loadExisting(Prompt existing) async {
     try {
-      final List<PromptVersion> versions = await _versionRepository.fetchForPrompt(existing.id);
-      final List<PromptGroup> groups = await _groupRepository.fetchGroupsForPrompt(existing.id);
+      final List<PromptVersion> versions = await _versionRepository
+          .fetchForPrompt(existing.id);
+      final List<PromptGroup> groups = await _groupRepository
+          .fetchGroupsForPrompt(existing.id);
       _originalVersions = versions;
       _originalGroupIds = groups.map((PromptGroup group) => group.id).toSet();
       _versions.addAll(versions.map(_draftFromVersion));
@@ -191,7 +206,10 @@ class PromptEditorController extends ChangeNotifier {
     );
   }
 
-  PromptVersionDraft _newDraft({required String label, PromptVersionDraft? duplicateFrom}) {
+  PromptVersionDraft _newDraft({
+    required String label,
+    PromptVersionDraft? duplicateFrom,
+  }) {
     return PromptVersionDraft(
       id: const Uuid().v4(),
       label: label,
@@ -213,7 +231,9 @@ class PromptEditorController extends ChangeNotifier {
   }
 
   void selectVersion(int index) {
-    if (index < 0 || index >= _versions.length || index == _activeVersionIndex) {
+    if (index < 0 ||
+        index >= _versions.length ||
+        index == _activeVersionIndex) {
       return;
     }
     _activeVersionIndex = index;
@@ -233,11 +253,17 @@ class PromptEditorController extends ChangeNotifier {
       return;
     }
     final PromptVersionDraft removed = _versions.removeAt(index);
-    final bool wasPersisted = _originalVersions.any((PromptVersion v) => v.id == removed.id);
+    final bool wasPersisted = _originalVersions.any(
+      (PromptVersion v) => v.id == removed.id,
+    );
     if (wasPersisted) {
       _removedVersionIds.add(removed.id);
     } else if (removed.importedFiles.isNotEmpty) {
-      unawaited(_imageStorage.deleteImages(removed.importedFiles.toList(growable: false)));
+      unawaited(
+        _imageStorage.deleteImages(
+          removed.importedFiles.toList(growable: false),
+        ),
+      );
     }
     removed.dispose();
     if (_activeVersionIndex >= _versions.length) {
@@ -253,7 +279,10 @@ class PromptEditorController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> addImages(PromptImageTarget target, PromptImageSource source) async {
+  Future<void> addImages(
+    PromptImageTarget target,
+    PromptImageSource source,
+  ) async {
     if (_isImporting) {
       return;
     }
@@ -274,23 +303,47 @@ class PromptEditorController extends ChangeNotifier {
     }
   }
 
-  Future<void> removeImage(PromptImageTarget target, int index) async {
+  /// Removes an image from the active version and returns its file name so
+  /// it can be restored with [restoreImage]. Files are only deleted from
+  /// disk when the prompt is saved (or the edit is abandoned).
+  String? removeImage(PromptImageTarget target, int index) {
     final PromptVersionDraft draft = activeVersion;
     final List<String> images = draft._listFor(target);
     if (index < 0 || index >= images.length) {
-      return;
+      return null;
     }
     final String fileName = images.removeAt(index);
+    draft.discardedFiles.add(fileName);
     _notify();
-    if (draft.importedFiles.remove(fileName)) {
-      await _imageStorage.deleteImage(fileName);
-    } else {
-      draft.discardedFiles.add(fileName);
+    return fileName;
+  }
+
+  void restoreImage(PromptImageTarget target, int index, String fileName) {
+    final PromptVersionDraft draft = activeVersion;
+    final List<String> images = draft._listFor(target);
+    draft.discardedFiles.remove(fileName);
+    images.insert(index.clamp(0, images.length), fileName);
+    _notify();
+  }
+
+  void reorderImage(PromptImageTarget target, int oldIndex, int newIndex) {
+    final List<String> images = activeVersion._listFor(target);
+    if (oldIndex < 0 || oldIndex >= images.length) {
+      return;
     }
+    final String moved = images.removeAt(oldIndex);
+    images.insert(newIndex.clamp(0, images.length), moved);
+    _notify();
   }
 
   void addCustomInput(CustomInput input) {
     activeVersion.customInputs.add(input);
+    _notify();
+  }
+
+  void insertCustomInput(int index, CustomInput input) {
+    final List<CustomInput> inputs = activeVersion.customInputs;
+    inputs.insert(index.clamp(0, inputs.length), input);
     _notify();
   }
 
@@ -338,20 +391,23 @@ class PromptEditorController extends ChangeNotifier {
       final List<PromptVersion> versionsToSave = <PromptVersion>[];
       for (int index = 0; index < _versions.length; index++) {
         final PromptVersionDraft draft = _versions[index];
-        final PromptVersion? original =
-            _originalVersions.where((PromptVersion v) => v.id == draft.id).firstOrNull;
-        versionsToSave.add(PromptVersion(
-          id: draft.id,
-          promptId: promptId,
-          label: draft.label.isEmpty ? 'Version ${index + 1}' : draft.label,
-          orderIndex: index,
-          promptText: draft.promptTextController.text.trim(),
-          referenceImages: List<String>.of(draft.referenceImages),
-          outputImages: List<String>.of(draft.outputImages),
-          customInputs: List<CustomInput>.of(draft.customInputs),
-          createdAt: original?.createdAt ?? now,
-          updatedAt: now,
-        ));
+        final PromptVersion? original = _originalVersions
+            .where((PromptVersion v) => v.id == draft.id)
+            .firstOrNull;
+        versionsToSave.add(
+          PromptVersion(
+            id: draft.id,
+            promptId: promptId,
+            label: draft.label.isEmpty ? 'Version ${index + 1}' : draft.label,
+            orderIndex: index,
+            promptText: draft.promptTextController.text.trim(),
+            referenceImages: List<String>.of(draft.referenceImages),
+            outputImages: List<String>.of(draft.outputImages),
+            customInputs: List<CustomInput>.of(draft.customInputs),
+            createdAt: original?.createdAt ?? now,
+            updatedAt: now,
+          ),
+        );
       }
       // Versions and group membership are persisted before the prompt row so
       // that, by the time PromptsController.save() reloads the list, the
@@ -362,8 +418,15 @@ class PromptEditorController extends ChangeNotifier {
       await _promptsController.save(prompt);
 
       _isSaved = true;
+      final Set<String> stillUsed = <String>{
+        for (final PromptVersionDraft draft in _versions)
+          ...draft.referenceImages,
+        for (final PromptVersionDraft draft in _versions) ...draft.outputImages,
+      };
       for (final PromptVersionDraft draft in _versions) {
-        final List<String> removable = draft.discardedFiles.toList(growable: false);
+        final List<String> removable = draft.discardedFiles
+            .where((String file) => !stillUsed.contains(file))
+            .toList(growable: false);
         draft.discardedFiles.clear();
         draft.importedFiles.clear();
         await _imageStorage.deleteImages(removable);
@@ -374,6 +437,40 @@ class PromptEditorController extends ChangeNotifier {
       _notify();
     }
   }
+
+  /// Inserts `{{name}}` at the cursor of the active prompt field and
+  /// selects `name` so it can be typed over.
+  void insertVariable([String name = 'variable']) {
+    final TextEditingController text = activeVersion.promptTextController;
+    final TextSelection selection = text.selection;
+    final int start = selection.isValid ? selection.start : text.text.length;
+    final int end = selection.isValid ? selection.end : text.text.length;
+    final String placeholder = '{{$name}}';
+    text.value = TextEditingValue(
+      text: text.text.replaceRange(start, end, placeholder),
+      selection: TextSelection(
+        baseOffset: start + 2,
+        extentOffset: start + 2 + name.length,
+      ),
+    );
+    _notify();
+  }
+
+  /// Fills a new prompt from a saved draft.
+  void applyDraft(EditorDraft draft) {
+    titleController.text = draft.title;
+    descriptionController.text = draft.description;
+    activeVersion.promptTextController.text = draft.promptText;
+    _notify();
+  }
+
+  EditorDraft get currentDraft => EditorDraft(
+    title: titleController.text,
+    description: descriptionController.text,
+    promptText: _versions.isEmpty
+        ? ''
+        : _versions.first.promptTextController.text,
+  );
 
   void _notify() {
     if (_isDisposed) {
@@ -390,7 +487,11 @@ class PromptEditorController extends ChangeNotifier {
     if (!_isSaved) {
       for (final PromptVersionDraft draft in _versions) {
         if (draft.importedFiles.isNotEmpty) {
-          unawaited(_imageStorage.deleteImages(draft.importedFiles.toList(growable: false)));
+          unawaited(
+            _imageStorage.deleteImages(
+              draft.importedFiles.toList(growable: false),
+            ),
+          );
         }
       }
     }
